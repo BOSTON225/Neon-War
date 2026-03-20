@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nova Prime: 80 EGP Challenge 💰</title>
+    <style>
+        :root {
+            --neon-purple: #bc13fe;
+            --neon-blue: #00f2ff;
+            --neon-red: #ff003c;
+            --neon-green: #39ff14;
+            --gold: #ffd700;
+        }
+        body {
+            margin: 0;
+            background: #000000;
+            color: white;
+            font-family: 'Segoe UI', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+        }
+        #game-ui {
+            position: fixed;
+            top: 10px;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 8px;
+            z-index: 100;
+            pointer-events: none;
+        }
+        .stats-container {
+            display: flex;
+            justify-content: space-around;
+            width: 95%;
+        }
+        .stat-box {
+            background: rgba(0, 0, 0, 0.9);
+            padding: 8px 15px;
+            border: 1px solid var(--neon-purple);
+            border-radius: 8px;
+            box-shadow: 0 0 10px var(--neon-purple);
+            font-weight: bold;
+        }
+        .health-wrapper {
+            width: 85%;
+            height: 12px;
+            background: #111;
+            border: 2px solid var(--neon-green);
+            border-radius: 10px;
+            overflow: hidden;
+            box-shadow: 0 0 15px var(--neon-green);
+        }
+        #health-bar {
+            width: 100%;
+            height: 100%;
+            background: var(--neon-green);
+            transition: width 0.05s linear;
+        }
+        canvas { display: block; background: #000; }
+        #overlay {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background: rgba(0,0,0,0.98);
+            padding: 40px;
+            border: 3px solid var(--gold);
+            border-radius: 20px;
+            text-align: center;
+            z-index: 200;
+            width: 85%;
+            max-width: 450px;
+            box-shadow: 0 0 50px rgba(255, 215, 0, 0.2);
+        }
+        .prize-tag {
+            color: var(--gold);
+            font-size: 2rem;
+            font-weight: bold;
+            text-shadow: 0 0 20px var(--gold);
+            margin: 15px 0;
+        }
+        button {
+            background: var(--neon-purple);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.3rem;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 0 15px var(--neon-purple);
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-ui">
+        <div class="stats-container">
+            <div class="stat-box" style="color: var(--neon-blue);">الجنود: <span id="count">10000</span></div>
+            <div class="stat-box" style="color: var(--neon-red);">الوقت: <span id="time">30:00</span></div>
+        </div>
+        <div style="color: var(--gold); font-weight: bold;">المكافأة: 80 جنيه 💰</div>
+        <div class="health-wrapper">
+            <div id="health-bar"></div>
+        </div>
+        <div style="color: var(--neon-green); font-size: 0.8rem;">الصحة: <span id="hp-text">2000</span></div>
+    </div>
+
+    <div id="overlay">
+        <h1 style="color: var(--neon-purple);">تحدي الـ 80 جنيه! ⚔️</h1>
+        <p>اقتل 10000 جندي قبل انتهاء الوقت وبدون ما تموت</p>
+        <div class="prize-tag">المكافأة: 80 جنيه مصري 💵</div>
+        <p style="font-size: 0.9rem; color: #888;">(لازم سيفك يفضل يتحرك عشان تقتلهم!)</p>
+        <button onclick="startGame()">ابدأ الملحمة</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const countEl = document.getElementById('count');
+        const timeEl = document.getElementById('time');
+        const healthBar = document.getElementById('health-bar');
+        const hpText = document.getElementById('hp-text');
+        const overlay = document.getElementById('overlay');
+
+        let enemies = [];
+        let particles = [];
+        let remaining = 8000;
+        let health = 2000.0;
+        let timeLeft = 30 * 60;
+        let gameActive = false;
+        let mouse = { x: -100, y: -100 };
+        let lastMouse = { x: -100, y: -100 };
+        let swordSpeed = 0;
+
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+
+        function updatePos(e) {
+            lastMouse = {x: mouse.x, y: mouse.y};
+            mouse.x = e.clientX || (e.touches ? e.touches[0].clientX : mouse.x);
+            mouse.y = e.clientY || (e.touches ? e.touches[0].clientY : mouse.y);
+            swordSpeed = Math.hypot(mouse.x - lastMouse.x, mouse.y - lastMouse.y);
+        }
+        window.addEventListener('mousemove', updatePos);
+        window.addEventListener('touchmove', updatePos);
+
+        class Soldier {
+            constructor() { this.reset(); }
+            reset() {
+                const side = Math.floor(Math.random() * 4);
+                if(side === 0) { this.x = -50; this.y = Math.random() * canvas.height; }
+                else if(side === 1) { this.x = canvas.width + 50; this.y = Math.random() * canvas.height; }
+                else if(side === 2) { this.x = Math.random() * canvas.width; this.y = -50; }
+                else { this.x = Math.random() * canvas.width; this.y = canvas.height + 50; }
+                this.speed = 3 + Math.random() * 4;
+            }
+            update() {
+                let dx = mouse.x - this.x;
+                let dy = mouse.y - this.y;
+                let dist = Math.hypot(dx, dy);
+                let angle = Math.atan2(dy, dx);
+                this.x += Math.cos(angle) * this.speed;
+                this.y += Math.sin(angle) * this.speed;
+
+                if(dist < 50) {
+                    if(swordSpeed > 5) {
+                        remaining--;
+                        countEl.innerText = remaining;
+                        createExplosion(this.x, this.y, '#bc13fe');
+                        this.reset();
+                        if(remaining <= 0) endGame("win");
+                    } 
+                    else {
+                        health -= 0.25; 
+                        updateHealthUI();
+                        createExplosion(this.x, this.y, '#ff003c');
+                        this.reset();
+                        if(health <= 0) endGame("lose-hp");
+                    }
+                }
+            }
+            draw() {
+                ctx.fillStyle = '#00f2ff';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#00f2ff';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+
+        function updateHealthUI() {
+            let p = (health / 2000) * 100;
+            healthBar.style.width = Math.max(0, p) + "%";
+            hpText.innerText = Math.floor(health);
+            if(p < 30) {
+                healthBar.style.background = "var(--neon-red)";
+                healthBar.style.boxShadow = "0 0 20px var(--neon-red)";
+            }
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<5; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 12,
+                    vy: (Math.random() - 0.5) * 12,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function startGame() {
+            overlay.style.display = 'none';
+            remaining = 8000; health = 2000.0; timeLeft = 30 * 60;
+            updateHealthUI();
+            enemies = Array.from({length: 80}, () => new Soldier());
+            gameActive = true;
+            
+            let timer = setInterval(() => {
+                if(!gameActive) { clearInterval(timer); return; }
+                timeLeft--;
+                let m = Math.floor(timeLeft / 60);
+                let s = timeLeft % 60;
+                timeEl.innerText = `${m}:${s < 10 ? '0' : ''}${s}`;
+                if(timeLeft <= 0) { endGame("lose-time"); clearInterval(timer); }
+            }, 1000);
+
+            animate();
+        }
+
+        function endGame(status) {
+            gameActive = false;
+            overlay.style.display = 'block';
+            if(status === "win") {
+                overlay.innerHTML = `
+                    <h1 style="color:var(--neon-green)">مبروك يا وحش! 🏆</h1>
+                    <p>لقد أبحت الـ 8,000 جندي بنجاح.</p>
+                    <div class="prize-tag" style="font-size: 2.5rem;">لقد ربحت 80 جنيه! 💵</div>
+                    <button onclick="location.reload()">العب تاني</button>
+                `;
+            } else {
+                overlay.innerHTML = `
+                    <h1 style="color:var(--neon-red)">هارد لك! 💀</h1>
+                    <p>المكافأة طارت منك هذه المرة.</p>
+                    <button onclick="location.reload()">حاول تاني للـ 80 جنيه</button>
+                `;
+            }
+        }
+
+        function animate() {
+            if(!gameActive) return;
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.25)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = '#bc13fe';
+            ctx.lineWidth = 18;
+            ctx.lineCap = 'round';
+            ctx.shadowBlur = 45;
+            ctx.shadowColor = '#bc13fe';
+            ctx.beginPath();
+            ctx.moveTo(lastMouse.x, lastMouse.y);
+            ctx.lineTo(mouse.x, mouse.y);
+            ctx.stroke();
+
+            swordSpeed *= 0.95;
+            enemies.forEach(en => { en.update(); en.draw(); });
+            
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.05;
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 3, 3);
+                ctx.globalAlpha = 1;
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+            requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>
